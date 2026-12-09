@@ -126,23 +126,32 @@
     .panel .image-button{flex-shrink:0}
     @media (max-width:355px){.panel{gap:5px}}
 
-    /* v1.15: iPhone Safari / Home Screen: fit actual available viewport; keep 9:16 artwork proportional. */
     html,body{overscroll-behavior-y:none}
     .teacher-area[hidden]{display:none!important}
+    /* v1.16: iPhoneの縦長画面の余白を、画像を歪ませず操作欄に分配。
+       元の9:16ノート/タイトルは同じ比率で表示し、増えた高さはボタン間隔に利用する。 */
     @media (max-width:520px) and (orientation:portrait){
-      .page{min-height:100dvh;justify-content:center}
+      .page{min-height:100dvh;justify-content:flex-start}
       .page:has(.teacher-area:not([hidden])){justify-content:flex-start}
       .stage{
-        width:min(100%,calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px)*.5625));
-        min-height:0;aspect-ratio:9/16;flex:none
+        --art-h: calc(100vw * 16 / 9);
+        --free-h: max(0px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--art-h)));
+        --art-y: calc(var(--free-h) * .20);
+        width:100%;height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        min-height:0;aspect-ratio:auto;flex:none
       }
-      .stage-bg{inset:0;height:100%;width:100%;object-fit:contain}
-      .title-img{top:.1%;height:9.2%}
-      .help-btn{top:9.6%}
-      .paper-content{top:13.2%;height:45.3%}
-      .footer-ui{top:62%;bottom:3%;gap:clamp(5px,1.8vw,10px)}
+      .stage-bg{top:var(--art-y);left:0;right:0;bottom:auto;width:100%;height:var(--art-h);object-fit:contain}
+      .title-img{top:calc(var(--art-y) + var(--art-h) * .001);height:calc(var(--art-h) * .092)}
+      .help-btn{top:calc(var(--art-y) + var(--art-h) * .096)}
+      .paper-content{top:calc(var(--art-y) + var(--art-h) * .132);height:calc(var(--art-h) * .453)}
+      .footer-ui{
+        top:calc(var(--art-y) + var(--art-h) * .62 + var(--free-h) * .07);
+        bottom:calc(var(--art-h) * .03 + var(--free-h) * .12);
+        gap:clamp(5px,1.8vw,10px)
+      }
       .teacher-area{width:min(100%,460px)}
     }
+
   </style>
 </head>
 <body>
