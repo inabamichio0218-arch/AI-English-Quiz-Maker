@@ -27,6 +27,7 @@ let modelPromise = null;
 let dbPromise = null;
 let toastTimer = null;
 let lastPersistError = false;
+let manualSaveTimer = null;
 
 const ALIASES = {
   airplane: ['airplane','plane','aeroplane','aircraft'],
@@ -416,16 +417,32 @@ async function deleteCurrent(){
   lastAnswer=null;
   await persist();render();toast('問題を削除しました');
 }
-async function saveManualWord(){
-  const q=currentQuestion();if(!q||isBusy)return;
+// 英単語の修正は「確定」やフォーカス移動を待たず、入力と同時に採点データへ反映する。
+// 保存だけ短く遅延し、iPhoneで即座に「クイズで遊ぶ」を押しても前の判定を使わない。
+function updateManualWordImmediately(){
+  const q=currentQuestion();
+  if(!q || isBusy || currentMode!=='edit')return false;
   const normalized=normalizeText($('wordFixInput').value);
-  if(q.word===normalized)return;
-  await makeEdit();
+  if(q.word===normalized)return false;
+  if(!edited){edited=copyDeck(published);deck=edited;}
   const editable=currentQuestion();
   editable.word=normalized;
   editable.alts=ALIASES[normalized]||[];
-  editable.source='manual';editable.confidence=0;
-  await persist();render();
+  editable.source='manual';
+  editable.confidence=0;
+  if(manualSaveTimer!==null)clearTimeout(manualSaveTimer);
+  manualSaveTimer=setTimeout(()=>{
+    manualSaveTimer=null;
+    persist();
+  },350);
+  return true;
+}
+async function saveManualWord(){
+  const changed=updateManualWordImmediately();
+  if(manualSaveTimer!==null){clearTimeout(manualSaveTimer);manualSaveTimer=null;}
+  if(edited)await persist();
+  if(currentMode==='edit')render();
+  if(changed && currentQuestion()?.word)toast(`正解を ${currentQuestion().word} に変更しました`,2400);
 }
 // iPhoneのソフトウェアキーボード表示中に100dvhが変わると、ノートとボタンが上下に動く。
 // 入力開始時の画面高を保持し、キーボードが閉じてから固定を解除する。
@@ -544,6 +561,7 @@ $('scrollToolsBtn').addEventListener('click',()=>{
   if(opening) requestAnimationFrame(()=>area.scrollIntoView({behavior:'smooth',block:'start'}));
   else window.scrollTo({top:0,behavior:'instant'});
 });
+$('wordFixInput').addEventListener('input',updateManualWordImmediately);
 $('wordFixInput').addEventListener('change',saveManualWord);
 $('wordFixInput').addEventListener('blur',saveManualWord);
 $('answerForm').addEventListener('submit',e=>{e.preventDefault();checkAnswer();});
