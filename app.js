@@ -188,6 +188,11 @@ function render() {
       (q.source==='manual' ? '手動で訂正した英単語です。' : `AI予測（推定確率 ${(100*(q.confidence||0)).toFixed(0)}%）・自動判定は誤る場合があります。`) :
       '判定できませんでした。再判定するか、必要に応じて修正できます。';
   }
+  const candidates = $('aiCandidates');
+  if(candidates){
+    const details=Array.isArray(q?.aiCandidates)?q.aiCandidates:[];
+    candidates.textContent=details.length ? 'AIの元の判定（上位候補）：'+details.map(c=>`${c.name} ${(c.probability*100).toFixed(1)}%`).join(' ／ ') : 'AIの元の判定はまだ記録されていません。';
+  }
   renderFeedback();
   renderList();
 }
@@ -276,7 +281,7 @@ function isValidQuestion(q){
   return q && typeof q==='object' && typeof q.id==='string' && typeof q.image==='string' && /^data:image\/(jpeg|png|webp);base64,/.test(q.image) && q.image.length<4_500_000;
 }
 function cleanQuestion(q){
-  return {id:htmlSafeString(q.id,100),image:q.image,word:htmlSafeString(q.word||'',80).trim(),alts:Array.isArray(q.alts)?q.alts.filter(x=>typeof x==='string').map(x=>htmlSafeString(x,80)).slice(0,10):[],confidence:Math.max(0,Math.min(1,Number(q.confidence)||0)),source:q.source==='manual'?'manual':'ai'};
+  return {id:htmlSafeString(q.id,100),image:q.image,word:htmlSafeString(q.word||'',80).trim(),alts:Array.isArray(q.alts)?q.alts.filter(x=>typeof x==='string').map(x=>htmlSafeString(x,80)).slice(0,10):[],confidence:Math.max(0,Math.min(1,Number(q.confidence)||0)),source:q.source==='manual'?'manual':'ai',aiCandidates:Array.isArray(q.aiCandidates)?q.aiCandidates.filter(x=>x&&typeof x.name==='string').slice(0,5).map(x=>({name:htmlSafeString(x.name,100),probability:Math.max(0,Math.min(1,Number(x.probability)||0))})):[]};
 }
 async function loadPublished(){
   try {
@@ -321,22 +326,25 @@ async function loadModel(){
   });
   return modelPromise;
 }
+// モデルの上位候補から「最もそれらしい」単語を無理に決めない。
+// MobileNetが特定の物体だと十分に判断できない場合、未判定のまま先生に確認してもらう。
 function convertPredictions(predictions){
-  const scored=new Map();
-  for(const pred of predictions){
-    const cls=String(pred.className||'');
+  const ordered=(predictions||[]).map(p=>({
+    name:String(p.className||''),probability:Math.max(0,Number(p.probability)||0)
+  })).sort((a,b)=>b.probability-a.probability);
+  const top=ordered[0]?.probability||0;
+  const candidates=ordered.slice(0,5);
+  // 低確率の第12候補を採用しない。少なくとも上位5候補・12%以上、
+  // 最有力候補の45%以上の相対確率が必要（安全側の暫定基準）。
+  for(const pred of ordered.slice(0,5)){
+    if(pred.probability<0.12 || pred.probability<top*0.45)continue;
     for(const [rule,word] of RULES){
-      if(rule.test(cls)){
-        const p=Number(pred.probability)||0;
-        if(p>(scored.get(word)||0))scored.set(word,p);
-        break;
-      }
+      if(rule.test(pred.name)) return {word,confidence:pred.probability,candidates};
     }
   }
-  const best=[...scored.entries()].sort((a,b)=>b[1]-a[1])[0];
-  if(!best)return {word:'',confidence:0};
-  return {word:best[0],confidence:best[1]};
+  return {word:'',confidence:0,candidates};
 }
+
 async function analyzeImage(q){
   setBusy(true,'AIが画像を確認しています…');
   try{
@@ -347,6 +355,7 @@ async function analyzeImage(q){
     await image.decode();
     const predictions=await model.classify(image,12);
     const result=convertPredictions(predictions);
+    q.aiCandidates=result.candidates;
     q.word=result.word;
     q.alts=ALIASES[result.word]||[];
     q.confidence=result.confidence;
@@ -355,7 +364,7 @@ async function analyzeImage(q){
     else toast('今回のモデルでは英単語を認識できませんでした。',4500);
   }catch(err){
     console.error(err);
-    q.word='';q.alts=[];q.source='ai';q.confidence=0;
+    q.word='';q.alts=[];q.source='ai';q.confidence=0;q.aiCandidates=[];
     toast(`認識できませんでした：${err.message}`,5600);
   }finally{
     setBusy(false);
@@ -398,8 +407,8 @@ async function addPhotos(files,replace=false){
     try {
       const image=await convertFileToJpeg(file);
       let q;
-      if(replace){q=currentQuestion();q.image=image;q.word='';q.alts=[];q.confidence=0;q.source='ai';}
-      else{q={id:newId(),image,word:'',alts:[],confidence:0,source:'ai'};edited.push(q);deck=edited;activeIndex=edited.length-1;}
+      if(replace){q=currentQuestion();q.image=image;q.word='';q.alts=[];q.confidence=0;q.source='ai';q.aiCandidates=[];}
+      else{q={id:newId(),image,word:'',alts:[],confidence:0,source:'ai',aiCandidates:[]};edited.push(q);deck=edited;activeIndex=edited.length-1;}
       await persist();
       render();
       await analyzeImage(q);

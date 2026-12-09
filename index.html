@@ -205,7 +205,8 @@
     <div class="data-block">
       <label class="field-label" for="wordFixInput">AIの推定結果（必要な場合だけ修正）</label>
       <input type="text" id="wordFixInput" placeholder="画像を追加すると表示されます" autocomplete="off" autocapitalize="none" spellcheck="false">
-      <p class="sr-only" id="confidenceText" aria-live="polite">画像を追加してください。</p>
+      <p class="small" id="confidenceText" aria-live="polite">画像を追加してください。</p>
+      <p class="small" id="aiCandidates" aria-live="polite">AIの元の判定はまだ記録されていません。</p>
     </div>
     <div class="tool-row">
       <button id="retryBtn" type="button">↻ AIで再判定</button>
