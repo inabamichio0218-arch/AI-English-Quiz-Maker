@@ -132,7 +132,9 @@ function showMode(mode, autofocus=false) {
   $('playTab').setAttribute('aria-selected',String(mode==='play'));
   $('editPanel').hidden = mode !== 'edit';
   $('playPanel').hidden = mode !== 'play';
-  $('teacherArea').hidden = mode !== 'edit';
+  // 詳細の管理欄は「問題を管理」を押すまで閉じる。通常画面での縦スクロールを防止。
+  $('teacherArea').hidden = true;
+  $('scrollToolsBtn').setAttribute('aria-expanded','false');
   if(mode === 'play') {
     lastAnswer = null;
     passed = new Set();
@@ -496,7 +498,14 @@ $('analyzeBtn').addEventListener('click',()=>{const q=currentQuestion();if(q&&!i
 $('retryBtn').addEventListener('click',()=>{const q=currentQuestion();if(q&&!isBusy)analyzeImage(q);});
 $('deleteBtn').addEventListener('click',deleteCurrent);
 $('removeBtn').addEventListener('click',deleteCurrent);
-$('scrollToolsBtn').addEventListener('click',()=>$('teacherArea').scrollIntoView({behavior:'smooth',block:'start'}));
+$('scrollToolsBtn').addEventListener('click',()=>{
+  const area=$('teacherArea');
+  const opening=area.hidden;
+  area.hidden=!opening;
+  $('scrollToolsBtn').setAttribute('aria-expanded',String(opening));
+  if(opening) requestAnimationFrame(()=>area.scrollIntoView({behavior:'smooth',block:'start'}));
+  else window.scrollTo({top:0,behavior:'instant'});
+});
 $('wordFixInput').addEventListener('change',saveManualWord);
 $('wordFixInput').addEventListener('blur',saveManualWord);
 $('answerForm').addEventListener('submit',e=>{e.preventDefault();checkAnswer();});
