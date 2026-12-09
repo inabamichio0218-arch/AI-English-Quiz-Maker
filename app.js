@@ -20,6 +20,9 @@ let busyMessage = '';
 let passed = new Set();
 let lastAnswer = null;
 let flowerTimer = null;
+let pendingAnswerTimer = null;
+let keyboardSession = false;
+let releaseKeyboardHeightTimer = null;
 let modelPromise = null;
 let dbPromise = null;
 let toastTimer = null;
@@ -126,6 +129,8 @@ function clearFlowerTimer() {
   if (flowerTimer !== null) { clearTimeout(flowerTimer); flowerTimer = null; }
 }
 function showMode(mode, autofocus=false) {
+  keyboardSession=false;
+  cancelPendingAnswer();
   clearFlowerTimer();
   currentMode = mode;
   $('editTab').setAttribute('aria-selected',String(mode==='edit'));
@@ -144,6 +149,8 @@ function showMode(mode, autofocus=false) {
   render();
 }
 function switchQuestion(index) {
+  keyboardSession=false;
+  cancelPendingAnswer();
   clearFlowerTimer();
   if(!deck.length) return;
   activeIndex = (index + deck.length) % deck.length;
@@ -420,10 +427,28 @@ async function saveManualWord(){
   editable.source='manual';editable.confidence=0;
   await persist();render();
 }
-function checkAnswer(){
-  const q=currentQuestion();if(!q || isBusy)return;
-  const typed=normalizeText($('answerInput').value);
-  if(!typed){toast('英単語を入力してください');return;}
+// iPhoneのソフトウェアキーボード表示中に100dvhが変わると、ノートとボタンが上下に動く。
+// 入力開始時の画面高を保持し、キーボードが閉じてから固定を解除する。
+function freezeKeyboardLayout(){
+  if(!window.matchMedia('(max-width:520px) and (orientation:portrait) and (pointer:coarse)').matches)return;
+  if(releaseKeyboardHeightTimer!==null){clearTimeout(releaseKeyboardHeightTimer);releaseKeyboardHeightTimer=null;}
+  if(!document.documentElement.style.getPropertyValue('--quiz-view-height')){
+    document.documentElement.style.setProperty('--quiz-view-height',`${window.innerHeight}px`);
+  }
+}
+function unfreezeKeyboardLayoutSoon(){
+  if(releaseKeyboardHeightTimer!==null)clearTimeout(releaseKeyboardHeightTimer);
+  // iOSのキーボード閉鎖アニメーションが終わるまでレイアウトを固定。
+  releaseKeyboardHeightTimer=setTimeout(()=>{
+    document.documentElement.style.removeProperty('--quiz-view-height');
+    releaseKeyboardHeightTimer=null;
+  },520);
+}
+function cancelPendingAnswer(){
+  if(pendingAnswerTimer!==null){clearTimeout(pendingAnswerTimer);pendingAnswerTimer=null;}
+}
+function finishAnswerCheck(q,typed){
+  if(q!==currentQuestion() || isBusy)return;
   clearFlowerTimer();
   if(!q.word){lastAnswer={correct:false,emptyWord:true};renderFeedback();return;}
   const accepted=new Set([q.word,...(q.alts||[])].map(normalizeText));
@@ -431,13 +456,10 @@ function checkAnswer(){
   lastAnswer={correct,showFlower:correct};
   if(correct){
     passed.add(q.id);
-    // 同じ問題で続けて答え合わせしても、花丸のアニメーションを最初から再生する。
     const stamp=$('correctFlower');
     stamp.style.animation='none';
     void stamp.offsetWidth;
     stamp.style.animation='';
-    // 縦横比を保ったズームと拡大・縮小を約3秒行い、最後の約1秒で消える。
-    // スクリーンリーダー用の「正解！」通知は残す。
     const answerState=lastAnswer;
     flowerTimer=setTimeout(()=>{
       if(lastAnswer===answerState){lastAnswer.showFlower=false;renderFeedback();}
@@ -445,8 +467,24 @@ function checkAnswer(){
     },4100);
   }
   renderFeedback();
-  if(document.activeElement===$('answerInput'))$('answerInput').blur();
 }
+function checkAnswer(){
+  const q=currentQuestion();if(!q || isBusy)return;
+  const typed=normalizeText($('answerInput').value);
+  if(!typed){toast('英単語を入力してください');return;}
+  cancelPendingAnswer();
+  const hadKeyboard=keyboardSession;
+  keyboardSession=false;
+  if(document.activeElement===$('answerInput'))$('answerInput').blur();
+  if(hadKeyboard){
+    // 花丸はキーボードが完全に消え、表示領域が安定してから出す。
+    pendingAnswerTimer=setTimeout(()=>{
+      pendingAnswerTimer=null;
+      finishAnswerCheck(q,typed);
+    },650);
+  }else finishAnswerCheck(q,typed);
+}
+
 function nextQuestion(){
   if(!deck.length)return;
   if(activeIndex===deck.length-1){
@@ -511,7 +549,12 @@ $('wordFixInput').addEventListener('blur',saveManualWord);
 $('answerForm').addEventListener('submit',e=>{e.preventDefault();checkAnswer();});
 $('checkBtn').addEventListener('click',checkAnswer);
 $('nextBtn').addEventListener('click',nextQuestion);
-$('answerInput').addEventListener('input',()=>{lastAnswer=null;renderFeedback();});
+$('answerInput').addEventListener('focus',()=>{
+  keyboardSession=window.matchMedia('(pointer:coarse)').matches;
+  freezeKeyboardLayout();
+});
+$('answerInput').addEventListener('blur',unfreezeKeyboardLayoutSoon);
+$('answerInput').addEventListener('input',()=>{cancelPendingAnswer();lastAnswer=null;renderFeedback();});
 $('exportBtn').addEventListener('click',exportJSON);
 $('importBtn').addEventListener('click',()=>$('jsonInput').click());
 $('jsonInput').addEventListener('change',async e=>{if(e.target.files?.length)await importJSON(e.target.files[0]);e.target.value='';});

@@ -128,16 +128,17 @@
 
     html,body{overscroll-behavior-y:none}
     .teacher-area[hidden]{display:none!important}
+    /* v1.17: キーボード表示中はJSで記録した画面高さを使い、開閉時のレイアウト再計算を防ぐ。 */
     /* v1.16: iPhoneの縦長画面の余白を、画像を歪ませず操作欄に分配。
        元の9:16ノート/タイトルは同じ比率で表示し、増えた高さはボタン間隔に利用する。 */
     @media (max-width:520px) and (orientation:portrait){
-      .page{min-height:100dvh;justify-content:flex-start}
+      .page{min-height:var(--quiz-view-height, 100dvh);justify-content:flex-start}
       .page:has(.teacher-area:not([hidden])){justify-content:flex-start}
       .stage{
         --art-h: calc(100vw * 16 / 9);
-        --free-h: max(0px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--art-h)));
+        --free-h: max(0px, calc(var(--quiz-view-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--art-h)));
         --art-y: calc(var(--free-h) * .20);
-        width:100%;height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        width:100%;height:calc(var(--quiz-view-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
         min-height:0;aspect-ratio:auto;flex:none
       }
       .stage-bg{top:var(--art-y);left:0;right:0;bottom:auto;width:100%;height:var(--art-h);object-fit:contain}
