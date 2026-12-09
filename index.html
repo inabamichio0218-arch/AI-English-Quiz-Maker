@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#806ad7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="好きな画像を取り込むだけで問題を作る、AI英単語クイズメーカー。">
+  <title>AI英単語クイズメーカー</title>
+  <link rel="icon" href="assets/app-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/app-icon-180.png">
+  <style>
+    :root{color-scheme:light;--violet:#806ad7;--violet-dark:#4d3898;--ink:#261c45;--mint:#14b8a6;--white:#fff;--gold:#ffcf5a;--ring:#ddd3ff;}
+    *{box-sizing:border-box}
+    html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+    body{margin:0;min-height:100svh;background:linear-gradient(140deg,#e8e1ff,#f9f7ff 50%,#d6cefc);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif}
+    button,input{font:inherit} button{cursor:pointer;touch-action:manipulation}button:disabled{cursor:not-allowed;opacity:.55}
+    button:focus-visible,input:focus-visible{outline:3px solid #0c907e;outline-offset:3px}
+    .page{min-height:100svh;padding:max(0px,env(safe-area-inset-top)) max(0px,env(safe-area-inset-right)) max(0px,env(safe-area-inset-bottom)) max(0px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:center}
+    .stage{width:min(100%,460px);position:relative;aspect-ratio:9/16;isolation:isolate;background:#806ad7;box-shadow:0 10px 35px #3e246b35;overflow:hidden}
+    .stage-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:-1}
+    .title-img{position:absolute;left:1%;width:98%;top:0.1%;height:9.2%;object-fit:contain;pointer-events:none}
+    .help-btn{position:absolute;right:2%;top:9.6%;height:30px;width:30px;background:#fff;border:1px solid #b6a6ed;border-radius:99px;font-weight:900;color:#4d3898;z-index:4;box-shadow:0 1px 4px #32245d22}
+    .paper-content{position:absolute;left:15%;right:6%;top:13.2%;height:45.3%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;border-radius:10px}
+    .photo{display:block;width:100%;height:100%;object-fit:contain;border-radius:7px}
+    .photo-empty{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;color:#7564a3;text-align:center;padding:10px}
+    .photo-empty .symbol{font-size:clamp(33px,8vw,52px);line-height:1}
+    .photo-empty strong{font-size:clamp(14px,3.7vw,19px)}
+    .photo-empty small{font-size:clamp(11px,2.9vw,14px)}
+    .photo-loading{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;background:#fffffff2;color:var(--violet-dark);font-weight:800;text-align:center;padding:18px;font-size:clamp(13px,3.3vw,17px)}
+    /* 正解時に、写真の中央へオリジナル花丸を重ねる */
+    /* 花丸：PowerPointのベーシックズーム＋拡大／縮小を再現。
+       縦横比を保って手前へズーム → 全体が弾む → 3秒後から1秒かけて消える。 */
+    .correct-flower{position:absolute;left:50%;top:50%;width:75%;height:82%;object-fit:contain;transform:translate(-50%,-50%);transform-origin:center center;pointer-events:none;z-index:2;filter:drop-shadow(0 3px 5px #4b17212d);animation:flower-zoom-bounce 4s cubic-bezier(.24,.30,.36,1) both;will-change:transform,opacity}
+    .correct-flower[hidden]{display:none!important}
+    @keyframes flower-zoom-bounce{
+      /* 出現から最大拡大までを1本の連続した動きにする（途中に停止点を作らない） */
+      0%   {transform:translate(-50%,-50%) scale(.08);opacity:0;animation-timing-function:cubic-bezier(.14,.42,.37,1)}
+      16%  {transform:translate(-50%,-50%) scale(1.23);opacity:1;animation-timing-function:cubic-bezier(.36,0,.66,1)}
+      23%  {transform:translate(-50%,-50%) scale(.87);opacity:1}
+      31%  {transform:translate(-50%,-50%) scale(1.13);opacity:1}
+      39%  {transform:translate(-50%,-50%) scale(.94);opacity:1}
+      47%  {transform:translate(-50%,-50%) scale(1.065);opacity:1}
+      56%  {transform:translate(-50%,-50%) scale(.98);opacity:1}
+      65%  {transform:translate(-50%,-50%) scale(1.024);opacity:1}
+      75%  {transform:translate(-50%,-50%) scale(1);opacity:1}
+      100% {transform:translate(-50%,-50%) scale(1);opacity:0}
+    }
+    @keyframes flower-soft-fade{0%,75%{opacity:1}100%{opacity:0}}
+    .feedback.sr-only{min-height:0;padding:0;border:0}
+    .spinner{height:38px;width:38px;border:4px solid #d4caff;border-top-color:var(--violet-dark);border-radius:50%;animation:spin .85s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .footer-ui{position:absolute;left:5.5%;right:5.5%;top:62%;bottom:3%;display:flex;flex-direction:column;gap:clamp(8px,2vw,12px);color:#fff}
+    .switch{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;background:#49338875;border-radius:14px;flex:none}
+    .switch button{border:0;background:transparent;color:#f7f2ff;font-weight:900;min-height:44px;border-radius:10px;font-size:clamp(13px,3.6vw,17px)}
+    .switch button[aria-selected="true"]{background:#fff;color:#5740a6;box-shadow:0 2px 5px #2a1a5639}
+    .panel{display:flex;flex-direction:column;gap:clamp(8px,1.7vw,12px);flex:1;min-height:0}
+    #playPanel{justify-content:space-evenly}
+    #editPanel{justify-content:space-evenly}
+    .panel[hidden],.photo[hidden],.photo-empty[hidden],.photo-loading[hidden],.toast[hidden],.feedback[hidden],.teacher-area[hidden],.modal[hidden]{display:none!important}
+    .answer-row{display:flex;gap:8px;min-height:53px}
+    .answer-row input{min-width:0;flex:1;border:3px solid #d3c9ff;border-radius:14px;background:#fff;color:#32235e;text-align:center;font-weight:900;font-size:clamp(19px,5.5vw,25px);padding:8px 9px;outline-offset:2px}
+    .answer-row input:focus{border-color:#ffcf5a}
+    .primary{width:100%;min-height:52px;background:linear-gradient(180deg,#ffefaa,#ffc34c);color:#44301a;border:2px solid #fff1b6;box-shadow:0 3px 0 #b98028;border-radius:14px;font-weight:1000;font-size:clamp(15px,4vw,19px);padding:7px 12px}
+    .primary:active{transform:translateY(2px);box-shadow:0 1px 0 #b98028}
+    .secondary{background:#ffffffed;border:2px solid #fff;border-radius:12px;color:#503596;padding:8px 10px;min-height:42px;font-weight:900;font-size:clamp(12px,3.3vw,15px)}
+    .muted-btn{border:2px solid #ffffffbd;border-radius:12px;background:#503aa264;color:#fff;min-height:46px;padding:8px 9px;font-weight:900;font-size:clamp(14px,3.7vw,17px)}
+    .row{display:flex;gap:8px;align-items:center}
+    .row>button{flex:1}
+    .feedback{border-radius:12px;text-align:center;font-weight:900;min-height:35px;padding:8px 6px;font-size:clamp(16px,4vw,21px);background:#ffffff2b;color:#fff}
+    .feedback.good{background:#dcfff0;color:#086347}
+    .feedback.bad{background:#ffe8e6;color:#9b2531}
+
+    .btn-main{min-height:52px}
+    .edit-row{display:flex;gap:8px}
+    .edit-row button{flex:1}
+    .teacher-area{width:min(100%,460px);padding:16px 18px max(20px,env(safe-area-inset-bottom));background:#fff;box-shadow:0 8px 26px #3e246b1c;display:flex;flex-direction:column;gap:13px}
+    .teacher-area h2{margin:0;font-size:19px;color:#39246f}
+    .small{font-size:13px;line-height:1.6;color:#5d5173;margin:0}
+    .notice{padding:11px 13px;border-radius:12px;background:#f2efff;border:1px solid #d5c9fc;font-size:13px;line-height:1.6}
+    .tool-row{display:flex;flex-wrap:wrap;gap:8px}
+    .tool-row button,.tool-row label{border:1px solid #beb3e0;background:#f7f4ff;color:#463485;border-radius:10px;font-size:13px;font-weight:750;padding:9px 12px;min-height:42px;display:flex;align-items:center;justify-content:center;flex:1;cursor:pointer;text-align:center}
+    .teacher-area input[type=text]{width:100%;min-height:43px;border:2px solid #d7cff0;border-radius:10px;padding:9px;color:#251945;font-size:17px}
+    .teacher-area label.field-label{font-size:13px;font-weight:850;color:#584382}
+    .teacher-area .data-block{display:flex;flex-direction:column;gap:6px}
+    .recognized{font-size:13px;line-height:1.5}
+    .recognized strong{color:#503299}
+    .list{display:flex;flex-direction:column;gap:7px;max-height:345px;overflow:auto;overscroll-behavior:contain}
+    .list-item{display:flex;gap:11px;align-items:center;border:1px solid #e4def2;background:#fcfbff;border-radius:11px;padding:7px 8px;text-align:left;color:#321f64;min-height:62px;width:100%}
+    .list-item.active{border:2px solid #795bd4;background:#f3edff}
+    .list-item img{width:50px;height:50px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid #e6e1ef}
+    .list-item .word{font-weight:900;font-size:16px;display:block}
+    .list-item .sub{font-size:11px;color:#73688c;display:block}
+    .list-item .index{margin-left:auto;font-size:12px;color:#786c9c}
+
+    .toast{position:fixed;z-index:9;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:min(94vw,470px);background:#2e2151f5;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 5px 20px #241a4f40;line-height:1.5;font-weight:650;text-align:center;font-size:14px}
+    .modal{position:fixed;z-index:10;inset:0;background:#170c39b8;padding:16px;display:flex;align-items:center;justify-content:center}
+    .modal-card{max-width:460px;width:100%;max-height:min(88dvh,720px);overflow:auto;background:#fff;border-radius:18px;padding:21px;box-shadow:0 12px 45px #0004}
+    .modal-card h2{margin:0 0 12px;font-size:20px}
+    .modal-card p{font-size:14px;line-height:1.7}
+    .modal-card button{width:100%;min-height:45px;border:0;border-radius:11px;background:#806ad7;color:#fff;font-weight:900}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    /* iPhone縦では9:16画像を上部に保ちつつ、余分な画面の高さは操作欄に使う。 */
+    @media (max-width:520px) and (orientation:portrait){
+      body{background:#806ad7}
+      .stage{--canvas-height:calc(100vw * 16 / 9);aspect-ratio:auto;min-height:max(var(--canvas-height),calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));box-shadow:none}
+      .stage-bg{height:var(--canvas-height);object-fit:contain;object-position:top}
+      .title-img{top:calc(var(--canvas-height) * .001);height:calc(var(--canvas-height) * .092)}
+      .help-btn{top:calc(var(--canvas-height) * .096)}
+      .paper-content{top:calc(var(--canvas-height) * .132);height:calc(var(--canvas-height) * .453)}
+      .footer-ui{top:calc(var(--canvas-height) * .62);bottom:max(13px,env(safe-area-inset-bottom))}
+    }
+    @media(max-width:355px){.footer-ui{left:5%;right:5%;top:61.5%;bottom:2%}.switch button{min-height:38px}.panel{gap:5px}.primary{min-height:42px}.answer-row{min-height:43px}.muted-btn{min-height:37px}}
+    @media(orientation:landscape) and (max-height:550px){.page{padding:10px max(12px,env(safe-area-inset-right)) 18px max(12px,env(safe-area-inset-left));align-items:center}.stage{width:min(400px,100%);flex:none}.teacher-area{width:min(400px,100%)}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.spinner{animation-duration:2s}.correct-flower{animation:flower-soft-fade 4s linear both}}
+
+    /* Canvaで作成されたオリジナルのボタン画像。縦横比を変えずに縮小する。 */
+    .switch{gap:5px;padding:0;background:none;border-radius:0}
+    .switch .image-button{min-height:44px}
+    .image-button{display:block;width:100%;min-width:0;height:auto!important;min-height:0!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important;background:transparent!important;color:inherit;line-height:0;overflow:visible;flex-shrink:0;appearance:none;-webkit-appearance:none}
+    .image-button img{width:100%;height:auto;display:block;object-fit:contain;pointer-events:none;user-select:none;-webkit-user-drag:none}
+    .image-button:active:not(:disabled){transform:scale(.985)}
+    .image-button:disabled{opacity:1;filter:none}
+    .image-button:focus-visible{outline:3px solid #fff286;outline-offset:2px;border-radius:12px!important}
+    .image-button .selected-img{display:none}
+    .image-button[aria-selected="true"] .selected-img{display:block}
+    .image-button[aria-selected="true"] .unselected-img{display:none}
+    .edit-row{align-items:center}
+    .edit-row .image-button{flex:1 1 0;min-width:0}
+    .panel .image-button{flex-shrink:0}
+    @media (max-width:355px){.panel{gap:5px}}
+  </style>
+</head>
+<body>
+<div class="page">
+  <main class="stage" aria-label="AI英単語クイズメーカー">
+    <img class="stage-bg" src="assets/notebook.webp" alt="" aria-hidden="true">
+    <img class="title-img" src="assets/title.png" alt="AI英単語メーカー">
+    <button class="help-btn" id="helpBtn" type="button" aria-label="遊び方と保存について">i</button>
+
+    <div class="paper-content" id="photoArea">
+      <div class="photo-empty" id="photoEmpty">
+        <span class="symbol" aria-hidden="true">▧</span>
+        <strong>写真を入れてはじめよう</strong>
+      </div>
+      <img id="mainPhoto" class="photo" alt="英単語クイズの問題画像" hidden>
+      <img id="correctFlower" class="correct-flower" src="assets/flower.png" alt="正解の花丸" hidden>
+      <div id="photoLoading" class="photo-loading" hidden role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="loadingText">画像を認識しています…</span>
+      </div>
+    </div>
+
+    <section class="footer-ui">
+      <div class="switch" role="tablist" aria-label="アプリのモード">
+        <button id="editTab" class="image-button" type="button" role="tab" aria-label="問題を作る" aria-selected="true" aria-controls="editPanel"><img class="selected-img" src="assets/buttons/edit-active.webp" alt=""><img class="unselected-img" src="assets/buttons/edit-inactive.webp" alt=""></button>
+        <button id="playTab" class="image-button" type="button" role="tab" aria-label="クイズで遊ぶ" aria-selected="false" aria-controls="playPanel"><img class="selected-img" src="assets/buttons/play-active.webp" alt=""><img class="unselected-img" src="assets/buttons/play-inactive.webp" alt=""></button>
+      </div>
+
+      <div id="editPanel" class="panel" role="tabpanel" aria-labelledby="editTab">
+        <button class="image-button" id="addBtn" type="button" aria-label="画像を追加する"><img src="assets/buttons/add.webp" alt=""></button>
+        <div class="edit-row">
+          <button class="image-button" id="analyzeBtn" type="button" aria-label="AIで再判定"><img src="assets/buttons/recheck_v3.webp" alt=""></button>
+          <button class="image-button" id="deleteBtn" type="button" aria-label="画像を削除"><img src="assets/buttons/delete_v3.webp" alt=""></button>
+        </div>
+        <button class="image-button" id="scrollToolsBtn" type="button" aria-label="問題を管理"><img src="assets/buttons/manage_white.webp" alt=""></button>
+      </div>
+
+      <div id="playPanel" class="panel" role="tabpanel" aria-labelledby="playTab" hidden>
+        <form id="answerForm" class="answer-row" autocomplete="off"><label for="answerInput" class="sr-only">英単語の答え</label><input id="answerInput" name="answer" type="text" autocapitalize="none" spellcheck="false" autocomplete="off" enterkeyhint="done" placeholder="英単語を入力"></form>
+        <button id="checkBtn" class="image-button" type="button" aria-label="答え合わせ"><img src="assets/buttons/check_white.webp" alt=""></button>
+        <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+        <button id="nextBtn" class="image-button" type="button" aria-label="次の問題へ"><img src="assets/buttons/next_white.webp" alt=""></button>
+      </div>
+    </section>
+  </main>
+
+  <section id="teacherArea" class="teacher-area" aria-label="問題作成の詳細">
+    <h2>問題を管理する</h2>
+    <div class="notice" id="aiNotice" role="status" aria-live="polite">画像を追加するとAIが英単語を推定します。</div>
+    <div class="data-block">
+      <label class="field-label" for="wordFixInput">AIの推定結果（必要な場合だけ修正）</label>
+      <input type="text" id="wordFixInput" placeholder="画像を追加すると表示されます" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <p class="sr-only" id="confidenceText" aria-live="polite">画像を追加してください。</p>
+    </div>
+    <div class="tool-row">
+      <button id="retryBtn" type="button">↻ AIで再判定</button>
+      <button id="replaceBtn" type="button">↔ 画像を差し替え</button>
+      <button id="removeBtn" type="button">✕ この問題を削除</button>
+    </div>
+    <h2>問題一覧 <small id="itemCount" style="font-size:13px;font-weight:700">（0件）</small></h2>
+    <div class="list" id="questionList"></div>
+    <div class="tool-row"><button type="button" id="exportBtn">↓ 公開用 questions.json を保存</button><button type="button" id="importBtn">↑ 問題集JSONを読み込む</button></div>
+    <div class="tool-row"><button type="button" id="resetBtn">↩ 公開済みの問題集に戻す</button></div>
+  </section>
+
+</div>
+<input type="file" id="photosInput" class="sr-only" accept="image/*" multiple aria-label="画像を追加">
+<input type="file" id="replaceInput" class="sr-only" accept="image/*" aria-label="画像を差し替え">
+<input type="file" id="jsonInput" class="sr-only" accept=".json,application/json" aria-label="問題集の読み込み">
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="helpModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+  <div class="modal-card">
+    <h2 id="helpTitle">使い方と大切な注意点</h2>
+    <p><strong>問題を作る：</strong>写真を追加すると、画像認識AIが英単語を自動推定します。AIが間違えた場合だけ、画面下で修正できます。問題の追加・削除、保存に対応しています。</p>
+    <p><strong>クイズで遊ぶ：</strong>写真を見て英単語を入力します。大文字・小文字は区別しません。</p>
+    <p><strong>Googleドライブ：</strong>iPhoneでは「ファイル」アプリの保存場所にGoogleドライブを追加しておくと、ファイル選択から画像を選べます。Googleアカウントへの直接ログイン機能はありません。</p>
+    <p><strong>公開する：</strong>編集結果は最初はこの端末だけに保存されます。みんなで同じ問題を使うには、書き出した <code>questions.json</code> をGitHub Pagesの公開フォルダにアップロードしてください。</p>
+    <p><strong>AIモデル：</strong>初回の読み込みにはインターネット接続が必要です。誤認識や認識不能が起こり得るため、公開前に必ずチェックしてください。</p>
+    <button type="button" id="closeHelpBtn">閉じる</button>
+  </div>
+</div>
+<script src="app.js" defer></script>
+</body>
+</html>
